@@ -10,7 +10,7 @@
 
 - CMCC-M860，Android 8.1，内核 4.4.78-perf+（2019‑01‑09），A-only，`kernel: uefi`。
 - Bootloader 已解锁（`unlocked: yes`），`Verity mode: false`。未解锁的机器不能照做。
-- 刷机方式：另一台安卓手机（OPPO A2x，ColorOS 14）开 OTG，用 Termux 里的 `termux-fastboot` 对 M860 刷写。
+- 刷机方式：用另一台安卓手机开 OTG，在 Termux 里用 `termux-fastboot` 对 M860 刷写（电脑上有 fastboot 也一样）。
   - `fastboot boot`、`fastboot fetch` 不可用；`fastboot flash` 可用。
   - 连接 M860 时需要 M860 打开 USB 调试；`fastboot devices` 出现 `????` 或为空时，先检查数据线、OTG 转接器，再重启主机侧 OTG、重新授权。
 - 刷机前状态：原系统 01.33，01.33 的 boot 已无备份，如果刷 01.33 → 01.24 属于降级，会清数据，且没有 01.33 包可回退。
@@ -106,7 +106,7 @@ sh boot_patch.sh boot.img
 3. 打开 Magisk → 超级用户，手动给需要 root 的应用授权。
    - **v31.1 起不再弹 root 授权框**，必须在超级用户页面手动开关授权。
    - v31.1 也移除了 Magisk 隐藏 / 随机包名功能。
-4. 验证 root：用已授权的文件管理器（如 MT 管理器）能进入 `/data`、`/system` 等目录即说明生效。
+4. 验证 root：用已授权的文件管理器能进入 `/data`、`/system` 等目录即说明生效。
 
 > 在另一台手机的 Termux 里执行 `su -c id` 提示找不到 `su`，那是在主机侧执行，不是 M860；`adb shell su -c id` 也可能因为 PATH 找不到 `su`。以 Magisk 授权页面和文件管理器能否读取受保护目录为准。
 
@@ -117,6 +117,27 @@ sh boot_patch.sh boot.img
 - **开不了机**：重新进 fastboot，刷回原厂 `boot.img`（或旧版修补 boot）即可回退。
 - **不要接受系统 OTA**：更新可能覆盖 boot，导致 root 丢失。
 - 刷机的最大风险在断电/断线；电池保持 50% 以上。
+
+## 小提示
+
+- 动手前先执行 `fastboot getvar all`，确认 `unlocked: yes`、`Verity mode: false`、`partition-size:system` 与镜像大小是否对得上。
+- 所有文件先算一遍 `sha256sum`，再开始刷；脚本和镜像也建议用哈希核对，避免下到坏文件。
+- 数据线要插紧，尽量用质量好的线；刷大分区（system、userdata）时不要拔线、不要切后台锁屏。
+- 刷机前把电池充到 50% 以上，刷完先确认能开机、版本号正确，再继续刷修补 boot。
+- 原厂 `boot.img` 和能回退的修补 boot 都留着，出问题可以刷回。
+- `userdata.img` 会清空数据；联系人、照片、聊天记录提前备份到电脑或另一台手机。
+- 只刷本文列出的 7 个分区，不要刷 persist、oempersist、modem、bootloader、tz、xbl 等；不确定用途的分区别刷。
+- 需要自己重打 boot 时，尽量用与 APK 同版本的官方脚本；产物务必先解包检查再刷。
+- `fastboot` 报错时不要连续重试，先看清 `FAILED` 后面的原因；能进 fastboot 就还能救。
+- 刷完 01.24 后建议关闭自动更新，避免 OTA 把 boot 覆盖掉。
+- 在另一台手机 Termux 里测试 `su -c id` 提示找不到 `su`，那是在主机侧执行，不是被刷的手机；请用 Magisk 的超级用户页或文件管理器确认。
+
+## 致谢
+
+- 感谢 Magisk 作者 **topjohnwu** 和 Magisk 开源社区：本文使用的修补脚本和二进制都来自官方发布。
+- 感谢 01.24 固件包的分享者与维护公开链接的网友，没有这份公开固件就无法救回和验证。
+- 感谢所有在论坛、issue 里记录排错过程的网友，本文的不少坑是从他们的经验里整理出来的。
+- 也感谢 CMCC／TCL／Qualcomm 工程工具的开发者。
 
 ## 来源
 
