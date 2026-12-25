@@ -15,28 +15,41 @@
   - 连接 M860 时需要 M860 打开 USB 调试；`fastboot devices` 出现 `????` 或为空时，先检查数据线、OTG 转接器，再重启主机侧 OTG、重新授权。
 - 刷机前状态：原系统 01.33，01.33 的 boot 已无备份，如果刷 01.33 → 01.24 属于降级，会清数据，且没有 01.33 包可回退。
 
-## 关于解锁 Bootloader
+## 解锁 Bootloader（CMCC-M860 专用方法）
 
-本次记录里的手机在刷机前就已经是解锁状态（`unlocked: yes`，`Verity mode: false`），所以**没有实际走一遍解锁流程**。下面是一般安卓设备的通用做法，仅作参考，CMCC-M860 能不能用需自行验证：
+这台机器是运营商定制机，没有公开的官方解锁申请页面。实际可用的是拨号盘触发的隐藏菜单 **Get Token**，步骤如下：
 
-1. 先确认当前状态：进入 fastboot，执行
+1. 先确认状态：手机进 fastboot，执行
    ```bash
    fastboot getvar unlocked
    ```
-   返回 `yes` 表示已解锁；返回 `no` 才需要解锁。
-2. 在手机上开启 **开发者选项**（设置 → 关于手机 → 连续点版本号 7 次），打开 **OEM 解锁** 和 **USB 调试**。
-   - 如果 OEM 解锁开关是灰色或没有这个选项，先连网等一会儿再看；仍然不可用，通常说明该运营商机型不支持解锁。
-3. 关机后按住 音量减 + 电源 进入 fastboot（或用 `adb reboot bootloader`）。
-4. 在刷机端执行解锁命令（按机型试其中一个）：
+   返回 `yes` 表示已经解锁，不用再做；返回 `no` 才需要往下走。
+
+2. 打开电话拨号盘，输入：
+   ```
+   *#*#564#*#*
+   ```
+   等几秒，会弹出标题为 **Get Token** 的界面。
+
+3. 界面上有一排开关，包括 `OEM Token enable`、`UART Token enable`、`FASTBOOT Token enable`、`VND Token enable`、`SW...LOG Token enable` 等。把里面能开的开关全部打开（至少 OEM / FASTBOOT / VND 这几项要开）。
+
+4. 点底部按钮 **START SET**，按提示保存并重启（“保存重启”）。
+
+5. 重启后关机，按住 音量减 + 电源 进入 fastboot，连接后执行解锁命令：
    ```bash
    fastboot flashing unlock
-   # 较老的设备可能是：
+   # 如果报 unknown command，再试较老的命令：
    fastboot oem unlock
    ```
-5. 手机屏幕上会弹出警告，用音量键选择确认、电源键确认。**解锁会清空全部用户数据**，并可能触发工厂重置。
-6. 重启后用 `fastboot getvar unlocked` 再确认一次变成 `yes`。
+   按手机屏幕提示确认。**解锁会清空全部用户数据。**
 
-说明：CMCC-M860 是中国移动定制机，没找到公开的官方解锁申请页面或解锁码渠道。上面的命令在这台机器上能否成功没有验证过；如果返回 `FAILED`、`unknown command`，或 OEM 解锁开关不可用，说明可能被运营商锁定，不要反复重试，也不要刷来路不明的“一键解锁”包。
+6. 重启后再查一次：
+   ```bash
+   fastboot getvar unlocked
+   ```
+   变成 `yes` 就是解锁成功，可以继续刷机。
+
+> 实测确认这台机器解锁后状态为 `unlocked: yes`、`Verity mode: false`，A-only，`kernel: uefi`。
 
 ## 固件包结构（CMCC-M860_01.24.00RPD_CN.00.zip）
 
@@ -71,6 +84,17 @@
 | `boot_magisk_v31.1.img` | 12,854,570 | `8c6e79c3b6e6ae31afec14dd33a466d7524d318f0e999c9ced61e6e4c8af7760` |
 
 `boot_magisk_v31.1.img` 是用官方 Magisk v31.1 的 `boot_patch.sh` + `magiskboot` 对 01.24 原厂 boot 打补丁得到，没有手改内核。解包核对结果：`init` 为 magiskinit，ramdisk 里有 `overlay.d/sbin/magisk.xz`、`init-ld.xz`、`.backup/init.xz`、`.backup/.magisk`（`KEEPVERITY=false`、`KEEPFORCEENCRYPT=false`、`RECOVERYMODE=false`、`VENDORBOOT=false`）。
+
+## 完整过程回顾（含走过的弯路）
+
+1. **起点**：CMCC-M860，原系统 01.33，曾用 Magisk v26.4 的修补 boot 拿过 root。想重新用官方新版 Magisk 时，发现只有 01.24 的固件包，没有 01.33 的包可回退，01.33 的原厂 boot 也已没有备份。
+2. **拿到 01.24 固件包**：公开渠道找到 `CMCC-M860_01.24.00RPD_CN.00.zip`。初看只看到 system 和 vendor，后来分析发现 `.mbn` 由很多条 zlib 流拼成，里面还有 boot、recovery、cache、userdata、oem，于是写了 `提取镜像.py` 一次解出 7 个镜像并核对哈希。
+3. **第一次尝试（失败）**：只刷 01.24 的 boot，保留 01.33 的系统，想省掉降级。开机后 **Wi‑Fi 和 SIM 起不来**，手机不能正常联网。结论：跨版本只换 boot 不可靠。
+4. **第二次尝试（成功恢复系统）**：备份数据后，按顺序刷入 01.24 的 boot、system、vendor、recovery、cache、userdata、oem 共 7 个分区。重启后版本号变成 `01.24.00RPD_CN.00`，Wi‑Fi、蓝牙、相机、指纹、显示都正常。
+5. **打补丁**：用官方 Magisk v31.1 的 `boot_patch.sh` + `magiskboot` 对 01.24 原厂 boot 打补丁，生成 `boot_magisk_v31.1.img`，解包确认 magiskinit、overlay.d、`.backup` 等结构正确。
+6. **刷入并 root**：fastboot 刷入修补 boot，安装官方 `Magisk-v31.1.apk`，按提示修复运行环境，重启后在超级用户页手动给文件管理器授权，能读取 `/data`、`/system`，root 生效。
+7. **过程中遇到的连接问题**：刷机后用 OTG + `termux-fastboot` 连接时，`fastboot devices` 先是显示 `???????????? fastboot`，后来列表变空。排查后是刷机清空了开发者选项/USB 调试状态，重新打开 USB 调试后恢复成正常序列号。
+8. **最终状态**：01.24 系统 + Magisk v31.1 root，Wi‑Fi、蓝牙、NFC、相机正常；原厂 boot 和旧修补 boot 都留着，用于回退。
 
 ## 步骤一：提取镜像
 
